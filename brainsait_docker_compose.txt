@@ -1,0 +1,181 @@
+# BRAINSAIT CLINIC ECOSYSTEM - COMPLETE DOCKER STACK
+# Services: API, UI, PostgreSQL, Redis, n8n, Audit Logger
+
+version: '3.9'
+
+services:
+  # ==================== BRAINSAIT API ====================
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: brainsait-api
+    environment:
+      - ENVIRONMENT=prod
+      - DATABASE_URL=postgresql://brainsait:brainsait_pass@postgres:5432/brainsait_clinic
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-prod}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
+      - NPHIES_API_KEY=${NPHIES_API_KEY:-}
+      - N8N_WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://n8n:5678/webhook/brainsait}
+      - LOG_LEVEL=INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - brainsait-net
+    volumes:
+      - ./logs:/app/logs:rw
+    restart: unless-stopped
+
+  # ==================== BRAINSAIT TKINTER UI ====================
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: ui
+    container_name: brainsait-ui
+    environment:
+      - API_URL=http://api:8000
+      - DEBUG=false
+    depends_on:
+      - api
+    networks:
+      - brainsait-net
+    # Note: Tkinter UI typically runs on host. This container can run
+    # a headless UI or provide the UI as a web service alternative.
+    restart: unless-stopped
+
+  # ==================== POSTGRESQL (HIPAA DATA STORE) ====================
+  postgres:
+    image: postgres:15-alpine
+    container_name: brainsait-postgres
+    environment:
+      POSTGRES_DB: brainsait_clinic
+      POSTGRES_USER: brainsait
+      POSTGRES_PASSWORD: brainsait_pass  # CHANGE IN PRODUCTION
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brainsait -d brainsait_clinic"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - brainsait-net
+    restart: unless-stopped
+
+  # ==================== REDIS (EVENT BUS + CACHE) ====================
+  redis:
+    image: redis:7-alpine
+    container_name: brainsait-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_pass}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - brainsait-net
+    restart: unless-stopped
+
+  # ==================== N8N WORKFLOW ENGINE ====================
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: brainsait-n8n
+    environment:
+      - N8N_HOST=n8n
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=n8n_user
+      - DB_POSTGRESDB_PASSWORD=n8n_pass
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-change-me-32-chars-minimum}
+    ports:
+      - "5678:5678"
+    depends_on:
+      - postgres
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - brainsait-net
+    restart: unless-stopped
+
+  # ==================== GRAFANA (OBSERVABILITY) ====================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: brainsait-grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_INSTALL_PLUGINS=redis-datasource
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana-provisioning:/etc/grafana/provisioning
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - brainsait-net
+    restart: unless-stopped
+
+  # ==================== PROMETHEUS (METRICS) ====================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: brainsait-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    networks:
+      - brainsait-net
+    restart: unless-stopped
+
+  # ==================== LOKI (LOG AGGREGATION) ====================
+  loki:
+    image: grafana/loki:latest
+    container_name: brainsait-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml
+      - loki_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - brainsait-net
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  n8n_data:
+  grafana_data:
+  prometheus_data:
+  loki_data:
+
+networks:
+  brainsait-net:
+    driver: bridge

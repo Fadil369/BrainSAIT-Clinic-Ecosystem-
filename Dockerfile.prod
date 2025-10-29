@@ -1,0 +1,58 @@
+FROM python:3.11-slim as builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy requirements and install
+COPY brainsait_requirements.txt .
+RUN pip install --no-cache-dir --user -r brainsait_requirements.txt
+
+# ==================== PRODUCTION IMAGE ====================
+
+FROM python:3.11-slim as api
+
+WORKDIR /app
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y \
+    postgresql-client \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy Python packages from builder
+COPY --from=builder /root/.local /root/.local
+
+# Set PATH
+ENV PATH=/root/.local/bin:$PATH
+
+# Copy application code
+COPY brainsait_clinic/ ./brainsait_clinic/
+COPY brainsait_config.py .
+COPY brainsait_security.py .
+COPY brainsait_api_app.py .
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Run API
+CMD ["uvicorn", "brainsait_api_app:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# ==================== UI IMAGE ====================
+
+FROM python:3.11-slim as ui
+
+WORKDIR /app
+
+COPY --from=builder /root/.local /root/.local
+ENV PATH=/root/.local/bin:$PATH
+
+COPY brainsait_clinic/ ./brainsait_clinic/
+COPY brainsait_config.py .
+
+CMD ["python", "-m", "brainsait_clinic.ui.dashboard"]

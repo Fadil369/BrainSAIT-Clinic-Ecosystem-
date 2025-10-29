@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block content %}
+<header class="page-title">
+  <div>
+    <div class="pill">BrainSAIT Command</div>
+    <h1 style="margin: 12px 0 6px; font-size: 32px;">{{ labels['dashboard'] }}</h1>
+    <p style="opacity: 0.65; max-width: 520px;">
+      AI-synthesized situational awareness for every clinic module.
+      Data refreshes continuously from DoctorLinc, NurseLinc, PharmaLinc, and the full LINC network.
+    </p>
+  </div>
+  <div class="badge">⚡ {{ labels['last_sync'] }} · {{ metrics['last_sync'] }}</div>
+</header>
+
+<section class="content-grid">
+  <article class="card">
+    <h2>{{ labels['active_patients'] }}</h2>
+    <div style="font-size: 44px; font-weight: 700;">{{ metrics['active_patients'] }}</div>
+    <p style="opacity: 0.6;">Real-time census across all specialties.</p>
+  </article>
+  <article class="card">
+    <h2>{{ labels['pending_tasks'] }}</h2>
+    <div style="font-size: 44px; font-weight: 700;">{{ metrics['pending_tasks'] }}</div>
+    <p style="opacity: 0.6;">E-signatures, escalations, and follow-up alerts.</p>
+  </article>
+  <article class="card">
+    <h2>{{ labels['patients_waiting'] }}</h2>
+    <div style="font-size: 44px; font-weight: 700;">{{ metrics['patients_waiting'] }}</div>
+    <p style="opacity: 0.6;">Patients queued for immediate review.</p>
+  </article>
+  <article class="card">
+    <h2>{{ labels['financial_health'] }}</h2>
+    <div style="font-size: 32px; font-weight: 700;">{{ metrics['financial_health'] }}</div>
+    <p style="opacity: 0.6;">Revenue cycle KPI compared to last month.</p>
+  </article>
+  <article class="card">
+    <h2>{{ labels['compliance'] }}</h2>
+    <div style="font-size: 20px; font-weight: 700;">{{ metrics['compliance'] }}</div>
+    <p style="opacity: 0.6;">Audit trails, RBAC posture, and breach watch.</p>
+  </article>
+</section>
+
+<section class="content-grid">
+  <article class="card">
+    <h2>{{ labels['agent_orchestra'] }}</h2>
+    <div class="agent-grid">
+      {% for agent in agents %}
+      <div class="agent-card" data-status="{{ agent.status }}">
+        <div class="agent-header">
+          <div class="agent-icon">{{ agent.icon }}</div>
+          <span class="badge">{{ agent.status|capitalize }}</span>
+        </div>
+        <div style="font-weight: 700; font-size: 18px;">{{ agent.display_name }}</div>
+        <div style="opacity: 0.65; font-size: 14px;">{{ agent.role }}</div>
+        <ul style="padding-inline-start: 16px; margin: 12px 0 0; opacity: 0.75; font-size: 13px;">
+          {% for capability in agent.capabilities %}
+          <li>{{ capability }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+  <article class="card">
+    <h2>{{ labels['recent_events'] }}</h2>
+    <div class="timeline">
+      {% for event in events %}
+      <div class="timeline-item" data-status="{{ event.status }}">
+        <div style="font-size: 18px;">{{ event.icon }}</div>
+        <div>
+          <div style="font-weight: 600;">{{ event.title }}</div>
+          <div style="opacity: 0.7; font-size: 13px;">{{ event.body }}</div>
+        </div>
+        <div style="opacity: 0.55; font-size: 12px;">{{ event.timestamp }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block content %}
+<header class="page-title">
+  <div>
+    <div class="pill">LINC Network</div>
+    <h1 style="margin: 12px 0 6px; font-size: 32px;">{{ labels['agent_orchestra'] }}</h1>
+    <p style="opacity: 0.65; max-width: 520px;">
+      Each LINC agent is purpose-built with HIPAA-aware context windows and event-driven workflows. Review responsibilities, active signals, and downstream integrations.
+    </p>
+  </div>
+  <div class="badge">OID registry synchronized</div>
+</header>
+
+<section class="agent-grid">
+  {% for agent in agents %}
+  <article class="agent-card">
+    <div class="agent-header">
+      <div class="agent-icon">{{ agent.icon }}</div>
+      <span class="badge">{{ labels['agent_specialist'] }} · {{ agent.status|capitalize }}</span>
+    </div>
+    <div style="font-size: 20px; font-weight: 700; margin-top: 8px;">{{ agent.display_name }}</div>
+    <div style="opacity: 0.7; font-size: 13px;">{{ agent.role }}</div>
+    <section style="margin-top: 16px; display: grid; gap: 8px;">
+      {% for capability in agent.capabilities %}
+      <div style="padding: 10px 12px; border-radius: 12px; background: rgba(15,23,42,0.55); border: 1px solid rgba(148,163,184,0.12);">
+        {{ capability }}
+      </div>
+      {% endfor %}
+    </section>
+    <footer style="margin-top: auto; display: flex; justify-content: space-between; align-items: center; opacity: 0.6; font-size: 12px;">
+      <span>{{ labels['last_sync'] }}</span>
+      <span>{{ now.strftime('%H:%M') }}</span>
+    </footer>
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

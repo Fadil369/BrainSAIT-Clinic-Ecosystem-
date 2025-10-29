@@ -1,0 +1,87 @@
+# BRAINSAIT CLINIC ECOSYSTEM - MULTI-STAGE DOCKERFILE
+# Stages: builder, production (API), ui (Tkinter)
+
+# ==================== BUILDER ====================
+FROM python:3.11-slim as builder
+
+WORKDIR /build
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements
+COPY requirements.txt .
+
+# Create wheels
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
+    pip wheel --no-cache-dir --no-deps --wheel-dir /build/wheels -r requirements.txt
+
+
+# ==================== PRODUCTION (API) ====================
+FROM python:3.11-slim as production
+
+WORKDIR /app
+
+# Install runtime dependencies (including PostgreSQL client, Redis CLI)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-client \
+    redis-tools \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy wheels from builder
+COPY --from=builder /build/wheels /wheels
+COPY --from=builder /build/requirements.txt .
+
+# Install Python packages
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt && \
+    rm -rf /wheels
+
+# Create non-root user for security
+RUN useradd -m -u 1000 brainsait
+
+# Copy application code
+COPY --chown=brainsait:brainsait brainsait_clinic/ brainsait_clinic/
+COPY --chown=brainsait:brainsait scripts/ scripts/
+
+# Create logs directory
+RUN mkdir -p /app/logs && chown brainsait:brainsait /app/logs
+
+# Switch to non-root user
+USER brainsait
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Expose API port
+EXPOSE 8000
+
+# Run FastAPI app
+CMD ["uvicorn", "brainsait_clinic.api.app:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--workers", "4", \
+     "--log-level", "info"]
+
+
+# ==================== UI (TKINTER) ====================
+FROM production as ui
+
+# Install Tkinter + PIL dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-tk \
+    tk-dev \
+    libjpeg-dev \
+    zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy UI scripts
+COPY --chown=brainsait:brainsait ui_scripts/ ui_scripts/
+
+# Default to UI
+CMD ["python", "-m", "brainsait_clinic.ui.dashboard"]

@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block head %}
+<style>
+  .chat-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 24px;
+  }
+  .chat-window {
+    background: rgba(15,23,42,0.75);
+    border-radius: 18px;
+    padding: 24px;
+    border: 1px solid rgba(148,163,184,0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-height: 520px;
+  }
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    display: grid;
+    gap: 18px;
+    padding-inline-end: 8px;
+  }
+  .chat-bubble {
+    padding: 16px 18px;
+    border-radius: 16px;
+    max-width: 75ch;
+    line-height: 1.5;
+    position: relative;
+  }
+  .chat-bubble.bot {
+    background: rgba(30,41,59,0.85);
+    border: 1px solid rgba(148,163,184,0.25);
+  }
+  .chat-bubble.user {
+    background: linear-gradient(135deg, rgba(249,115,22,0.9), rgba(251,191,36,0.85));
+    color: #0f172a;
+    margin-inline-start: auto;
+  }
+  .chat-input {
+    display: grid;
+    gap: 12px;
+  }
+  .chat-input textarea {
+    width: 100%;
+    min-height: 100px;
+    border-radius: 16px;
+    border: 1px solid rgba(148,163,184,0.25);
+    padding: 16px;
+    font-family: inherit;
+    background: rgba(15,23,42,0.85);
+    color: var(--text-primary);
+    resize: vertical;
+  }
+  .chat-input button {
+    justify-self: end;
+    padding: 12px 28px;
+    border-radius: 999px;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+    background: linear-gradient(135deg, rgba(249,115,22,0.95), rgba(251,146,60,0.9));
+    color: #0f172a;
+    box-shadow: 0 12px 28px rgba(249,115,22,0.25);
+  }
+  .template-card {
+    padding: 16px;
+    border-radius: 16px;
+    background: rgba(15,23,42,0.65);
+    border: 1px solid rgba(148,163,184,0.12);
+    display: grid;
+    gap: 10px;
+    transition: border 0.2s ease, transform 0.2s ease;
+  }
+  .template-card[data-tier="premium"] {
+    border-color: rgba(249,115,22,0.35);
+  }
+  .template-card.active {
+    transform: translateY(-4px);
+    border-color: rgba(249,115,22,0.8);
+    box-shadow: 0 14px 35px rgba(249,115,22,0.25);
+  }
+  .template-card button {
+    padding: 8px 16px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    background: rgba(249,115,22,0.15);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+  @media (max-width: 1080px) {
+    .chat-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="page-title">
+  <div>
+    <div class="pill">BrainSAIT Copilot</div>
+    <h1 style="margin: 12px 0 6px; font-size: 32px;">{{ labels['chat_intelligence'] }}</h1>
+    <p style="opacity: 0.65; max-width: 560px;">
+      Concierge-grade agent support orchestrated through the MCP gateway. Switch languages instantly, apply clinical templates, and regenerate responses with confidence.
+    </p>
+  </div>
+  <div class="badge">🧠 DoctorLinc · NurseLinc · PharmaLinc</div>
+</header>
+
+<section class="chat-layout">
+  <div class="chat-window" id="chat-window">
+    <div class="chat-messages" id="chat-messages">
+      <div class="chat-bubble bot">
+        {{ 'مرحباً بك في BrainSAIT! كيف يمكنني المساعدة؟' if language.startswith('ar') else 'Welcome to BrainSAIT Clinic Copilot. How can I help you today?' }}
+      </div>
+    </div>
+    <form class="chat-input" id="chat-form">
+      <textarea id="chat-text" placeholder="{{ 'اكتب سؤالك هنا...' if language.startswith('ar') else 'Type your request here…' }}"></textarea>
+      <div style="display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+        <div style="font-size: 13px; opacity: 0.7;" id="chat-template-label"></div>
+        <button type="submit">{{ 'إرسال' if language.startswith('ar') else 'Send' }}</button>
+      </div>
+    </form>
+  </div>
+
+  <aside style="display: grid; gap: 16px;">
+    <div class="card">
+      <h2 style="margin-top: 0;">Templates</h2>
+      <div style="display: grid; gap: 12px;" id="template-list">
+        {% for template in chat_templates %}
+        <div class="template-card" data-id="{{ template.id }}" data-tier="{{ template.tier }}">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 24px;">{{ template.emoji }}</span>
+            <span class="badge">{{ template.tier|capitalize }}</span>
+          </div>
+          <div style="font-weight: 600;">{{ template.title }}</div>
+          <div style="opacity: 0.7; font-size: 13px;">{{ template.description }}</div>
+          <button type="button" data-action="select">{{ 'اختيار' if language.startswith('ar') else 'Select' }}</button>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>{{ labels['agent_orchestra'] }}</h2>
+      <div style="display: grid; gap: 10px;">
+        {% for agent in agents %}
+        <div style="display: flex; align-items: center; justify-content: space-between; background: rgba(15,23,42,0.55); border-radius: 14px; padding: 12px 14px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span style="font-size: 22px;">{{ agent.icon }}</span>
+            <div>
+              <div style="font-weight: 600;">{{ agent.display_name }}</div>
+              <div style="opacity: 0.65; font-size: 12px;">{{ agent.role }}</div>
+            </div>
+          </div>
+          <span class="badge">{{ agent.status|capitalize }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </aside>
+</section>
+
+<script>
+  (function() {
+    const form = document.getElementById('chat-form');
+    const messages = document.getElementById('chat-messages');
+    const textarea = document.getElementById('chat-text');
+    const templateCards = Array.from(document.querySelectorAll('.template-card'));
+    const templateLabel = document.getElementById('chat-template-label');
+    let activeTemplate = null;
+
+    templateCards.forEach(card => {
+      card.addEventListener('click', () => {
+        templateCards.forEach(c => c.classList.remove('active'));
+        if (activeTemplate === card.dataset.id) {
+          activeTemplate = null;
+          templateLabel.textContent = '';
+          return;
+        }
+        activeTemplate = card.dataset.id;
+        card.classList.add('active');
+        templateLabel.textContent = `${card.dataset.id} • ${card.querySelector('.badge').textContent}`;
+      });
+    });
+
+    function appendMessage(text, role) {
+      const bubble = document.createElement('div');
+      bubble.className = `chat-bubble ${role}`;
+      bubble.textContent = text;
+      messages.appendChild(bubble);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    async function simulateAnswer(userText) {
+      const response = `I'll help with: ${userText}\n\n(Template: ${activeTemplate || 'none'})`;
+      await new Promise(r => setTimeout(r, 600));
+      appendMessage(response, 'bot');
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = textarea.value.trim();
+      if (!text) return;
+      appendMessage(text, 'user');
+      textarea.value = '';
+      await simulateAnswer(text);
+    });
+  })();
+</script>
+{% endblock %}
